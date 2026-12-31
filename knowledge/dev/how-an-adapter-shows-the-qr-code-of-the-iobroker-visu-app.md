@@ -33,14 +33,39 @@ There is no field for the application. The user chooses it in the app after the 
 ## Where the account comes from
 
 `login` and `pass` are `protectedNative` of cloud and iot: the GUI of admin can read them, the backend of another
-adapter cannot. A running cloud instance builds the whole line when it is asked:
+adapter cannot. A running cloud instance builds the whole line when it is asked with the command `qrCode`.
 
-    const answer = await adapter.sendToAsync('cloud.0', 'qrCode', { instance: adapter.namespace }, { timeout: 5000 });
+Check first which server the instance uses, because `qrCode` does not. With `server: 'iobroker.net'` it puts the login
+and password of iobroker.net into the code, but the app signs in only at iobroker.pro. The settings of cloud hide the
+QR code in this case, and admin skips such an instance. So read `system.adapter.cloud.<n>` and ask the instance only
+if `native.useCredentials` is not `false` and `native.server` is empty or `iobroker.pro`:
+
+    const cloud = await adapter.getForeignObjectAsync('system.adapter.cloud.0');
+    const usesPro =
+        !!cloud?.common.enabled &&
+        cloud.native.useCredentials !== false &&
+        (!cloud.native.server || cloud.native.server === 'iobroker.pro');
+
+    let code;
+    if (usesPro) {
+        try {
+            const answer = await adapter.sendToAsync(
+                'cloud.0',
+                'qrCode',
+                { instance: adapter.namespace },
+                { timeout: 5000 },
+            );
+            code = typeof answer === 'string' ? answer : undefined; // an object is { error }
+        } catch {
+            // no answer: the instance does not run
+        }
+    }
+    code ??= buildLocalCode(); // your own function: the same line with empty cu and cp, as base64
 
 cloud reads `bind`, `port`, `auth` and `secure` from `system.adapter.<instance>.native`, so the adapter needs
 settings with these names. The answer is the base64 string or `{ error }`: `error_ssl` (`auth` and `secure` are both
-set), `error_credentials`, `error_no_web`. Without a running cloud instance, or on an error, build the line yourself
-with empty `cu` and `cp`. iot has no such message: its settings build the line in the browser.
+set), `error_credentials`, `error_no_web`. Without a running cloud instance that uses iobroker.pro, or on an error,
+build the line yourself with empty `cu` and `cp`. iot has no such message: its settings build the line in the browser.
 
 ## Pitfall
 
@@ -53,6 +78,7 @@ to `system.adapter.admin.*` (`obj.from`), do not log the answer, and let jsonCon
 - https://github.com/ioBroker/ioBroker.cloud/blob/4dce491f449e68afeff743026d7f355ec3210ef9/src/main.ts#L494-L567
 - https://github.com/ioBroker/ioBroker.cloud/blob/4dce491f449e68afeff743026d7f355ec3210ef9/src/main.ts#L686-L700
 - https://github.com/ioBroker/ioBroker.cloud/blob/4dce491f449e68afeff743026d7f355ec3210ef9/io-package.json#L172-L176
+- https://github.com/ioBroker/ioBroker.cloud/blob/4dce491f449e68afeff743026d7f355ec3210ef9/admin/jsonConfig.json#L150-L176
 - https://github.com/ioBroker/ioBroker.iot/blob/386960f7bcddabe6d808889b81d7e0afbf064b01/io-package.json#L257-L260
 - https://github.com/ioBroker/ioBroker.iot/blob/386960f7bcddabe6d808889b81d7e0afbf064b01/src-admin/src/Tabs/Options.tsx#L210
 - https://github.com/ioBroker/ioBroker.web/blob/ec2208c2e14af72c4d754ed8d6a96ca5dfd57f96/src-admin/src/Components/visuPayload.ts
