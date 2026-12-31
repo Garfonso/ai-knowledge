@@ -1,6 +1,6 @@
 ---
 tags: [typescript, tsconfig, ox-config, commonjs, esm]
-applies_to: "typescript 7.x, @iobroker/ox-config 0.1.0"
+applies_to: "typescript >= 7.0, @iobroker/ox-config >= 0.1.0"
 verified: 2026-12-31
 proposed_by: "Claude Code, Opus 5"
 ---
@@ -13,14 +13,14 @@ proposed_by: "Claude Code, Opus 5"
 
 `node10` is the current name of `"moduleResolution": "node"`, so the message names an option the file does not contain literally. TypeScript 6 deprecated it, TypeScript 7 removed it; the remaining values are `node16`, `nodenext` and `bundler`.
 
-The error reads as if the adapter had to become an ES module. It does not, and it must not: js-controller executes a `.ts` adapter only as CommonJS, because Node.js refuses its native type stripping for files under `node_modules`, where an installed adapter lives.
+The error reads as if the adapter had to become an ES module. It does not. An adapter that js-controller runs directly from `.ts` must even stay CommonJS: js-controller executes a `.ts` adapter only as CommonJS, because Node.js refuses its native type stripping for files under `node_modules`, where an installed adapter lives. For an adapter that is compiled to JavaScript, this reason does not apply.
 
 What to do instead, for an adapter that keeps `module`/`moduleResolution` in `tsconfig.json`:
 
 - **Delete both overrides** if the config extends `@tsconfig/node22`. That base already sets `"module": "nodenext"` and `"moduleResolution": "node16"`, which is what a Node.js project wants. This is the shortest fix.
 - Or set `"module": "node18"` with `"moduleResolution": "nodenext"` to pin the emit.
 
-Either way the package stays CommonJS as long as `package.json` has **no** `"type": "module"`. `nodenext` then resolves the `.ts` files with `require()` semantics, so **relative imports keep working without a `.js` extension** and the output stays CommonJS. Only a package that declares itself an ES module needs the extensions, and that is the configuration to avoid here.
+Either way the package stays CommonJS as long as `package.json` has **no** `"type": "module"`. `nodenext` then resolves the `.ts` files with `require()` semantics, so **relative imports keep working without a `.js` extension** and the output stays CommonJS. Only a package that declares itself an ES module needs the extensions. An adapter that runs directly from `.ts` has to avoid that configuration.
 
 Checked in an adapter that js-controller runs from source: `tsc --noEmit` with TypeScript 7.1.2 reports 0 errors with the new settings and `TS5108` with the old ones, TypeScript 5.9 accepts the same config, and `npm run test:integration` passes with js-controller 8.0.3-alpha.5 - the only test that loads the adapter the way production does, from `node_modules` through the loader of js-controller.
 
